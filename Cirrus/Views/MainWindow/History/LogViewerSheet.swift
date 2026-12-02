@@ -11,25 +11,24 @@ struct LogViewerSheet: View {
             Divider()
             contentView
         }
+        .bordered(fill: Theme.muted)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card))
         .task(id: entry.id) {
             logContent = nil
             logContent = logStore.readLogFile(fileName: entry.logFileName)
         }
     }
 
+    /// Header row: status pill, date, muted duration and a ghost copy button.
     private var header: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 8) {
-                    StatusBadge(status: entry.status)
-                    Text(entry.startedAt.formatted(date: .abbreviated, time: .shortened))
-                        .font(.headline)
-                }
-                if let duration = entry.durationSeconds {
-                    Text("Duration: \(HistoryRunRow.formatDuration(duration))")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+        HStack(spacing: Theme.Spacing.sm) {
+            StatusBadge(status: entry.status, style: .pill)
+            Text(entry.startedAt.formatted(date: .abbreviated, time: .shortened))
+                .font(.callout.weight(.medium))
+            if let duration = entry.durationSeconds {
+                Text(HistoryRunRow.formatDuration(duration))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             Spacer()
@@ -40,10 +39,13 @@ struct LogViewerSheet: View {
                     NSPasteboard.general.setString(content, forType: .string)
                 }
             } label: {
-                Label("Copy", systemImage: "doc.on.doc")
+                Image(systemName: "doc.on.doc")
             }
+            .buttonStyle(.shadcn(.ghost, size: .icon))
+            .help("Copy log")
         }
-        .padding()
+        .padding(.horizontal, Theme.Spacing.md)
+        .frame(height: 36)
     }
 
     @ViewBuilder
@@ -57,17 +59,17 @@ struct LogViewerSheet: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if let command = entry.command {
                         Text("$ \(command)")
-                            .font(.system(.body, design: .monospaced))
+                            .font(.system(.callout, design: .monospaced))
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
-                            .background(Color.blue.opacity(0.08))
+                            .background(Theme.mutedStrong)
                         Divider()
                     }
                     ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                         Text(line.isEmpty ? " " : line)
-                            .font(.system(.body, design: .monospaced))
+                            .font(.system(.callout, design: .monospaced))
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 1)
@@ -76,11 +78,10 @@ struct LogViewerSheet: View {
                 }
                 .textSelection(.enabled)
             }
-            .background(.background.secondary)
-            .clipShape(RoundedRectangle(cornerRadius: 6))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ProgressView("Loading log...")
+                .controlSize(.small)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }

@@ -19,14 +19,35 @@ struct TrayPopupView: View {
         .frame(width: TrayPopupPanel.popupWidth, height: TrayPopupPanel.popupHeight)
     }
 
+    /// Title on the left, sync summary badge on the right.
     private var header: some View {
         HStack {
             Text("Cirrus")
                 .font(.headline)
             Spacer()
+            summaryBadge
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
+    }
+
+    /// Summary of all profiles: running count, failed count, or all synced.
+    @ViewBuilder
+    private var summaryBadge: some View {
+        if let summary = Self.summary(for: state.profiles.map { jobStatus(for: $0) }) {
+            Badge(text: summary.text, variant: summary.variant, showsDot: summary.variant == .info)
+        }
+    }
+
+    /// Computes the header badge text and variant from profile statuses.
+    /// Running wins over failed; "All synced" only when every profile succeeded.
+    static func summary(for statuses: [JobStatus]) -> (text: String, variant: BadgeVariant)? {
+        let running = statuses.filter { $0 == .running }.count
+        let failed = statuses.filter { $0 == .failed }.count
+        if running > 0 { return ("\(running) running", .info) }
+        if failed > 0 { return ("\(failed) failed", .destructive) }
+        if !statuses.isEmpty && statuses.allSatisfy({ $0 == .success }) { return ("All synced", .success) }
+        return nil
     }
 
     private var contentArea: some View {
@@ -36,8 +57,8 @@ struct TrayPopupView: View {
             } else {
                 VStack(spacing: 0) {
                     ScrollView {
-                        LazyVStack(spacing: 0) {
-                            ForEach(Array(state.profiles.enumerated()), id: \.element.id) { index, profile in
+                        LazyVStack(spacing: 2) {
+                            ForEach(state.profiles) { profile in
                                 let status = jobStatus(for: profile)
                                 let lastRun = lastSuccessfulRunDate(for: profile)
                                 let startedAt = state.activeJobs[profile.id]?.startedAt
@@ -64,19 +85,13 @@ struct TrayPopupView: View {
                                         onOpenHistory(profile.id)
                                     }
                                 )
-                                if index < state.profiles.count - 1 {
-                                    Divider()
-                                }
                             }
                         }
+                        .padding(6)
                     }
 
                     if let error = state.errorMessage {
-                        Text(error)
-                            .font(.caption)
-                            .foregroundStyle(.red)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 4)
+                        errorStrip(error)
                     }
                 }
             }
@@ -90,18 +105,44 @@ struct TrayPopupView: View {
         }
     }
 
+    /// Compact red inline strip for transient errors.
+    private func errorStrip(_ message: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "exclamationmark.circle")
+            Text(message)
+                .lineLimit(2)
+        }
+        .font(.caption)
+        .foregroundStyle(.red)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .bordered(radius: Theme.Radius.control, fill: Color.red.opacity(0.06))
+        .padding(.horizontal, 6)
+        .padding(.bottom, 6)
+    }
+
     private var footer: some View {
         HStack {
             Button("Open Cirrus") {
                 onOpenMainWindow()
             }
+            .buttonStyle(.shadcn(.ghost, size: .sm))
             Spacer()
-            Button("Quit") {
+            Button {
                 onQuit()
+            } label: {
+                HStack(spacing: 6) {
+                    Text("Quit")
+                    Text("\u{2318}Q")
+                        .foregroundStyle(.secondary)
+                }
             }
+            .buttonStyle(.shadcn(.ghost, size: .sm))
+            .keyboardShortcut("q")
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 8)
     }
 
     // MARK: - Helpers

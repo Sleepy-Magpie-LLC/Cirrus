@@ -1,29 +1,24 @@
 import SwiftUI
 
+/// Textarea plus "Parse & Fill Form" action for creating a profile from a pasted rclone command.
 struct PasteCommandView: View {
     @State private var commandText = ""
     @State private var parseResult: RcloneCommandParser.ParseResult?
     var onParsed: (RcloneCommandParser.ParseResult) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Paste an rclone command to auto-fill the profile form.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            TextEditor(text: $commandText)
-                .font(.system(.body, design: .monospaced))
-                .frame(minHeight: 80, maxHeight: 120)
-                .border(Color.secondary.opacity(0.3))
+        VStack(alignment: .leading, spacing: Theme.Spacing.md) {
+            FormField(label: "rclone command", helper: "Paste an rclone command to auto-fill the profile form.") {
+                TextEditor(text: $commandText)
+                    .font(.system(.callout, design: .monospaced))
+                    .scrollContentBackground(.hidden)
+                    .padding(Theme.Spacing.xs)
+                    .frame(minHeight: 80, maxHeight: 120)
+                    .bordered(radius: Theme.Radius.control, fill: Theme.muted)
+            }
 
             if let result = parseResult, !result.warnings.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(result.warnings, id: \.self) { warning in
-                        Label(warning, systemImage: "exclamationmark.triangle")
-                            .font(.caption)
-                            .foregroundStyle(.orange)
-                    }
-                }
+                AlertBox(title: "Some options need attention", message: result.warnings.joined(separator: "\n"))
             }
 
             HStack {
@@ -33,6 +28,7 @@ struct PasteCommandView: View {
                     parseResult = result
                     onParsed(result)
                 }
+                .buttonStyle(.shadcn(.primary))
                 .disabled(commandText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }

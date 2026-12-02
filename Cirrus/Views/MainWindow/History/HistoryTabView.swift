@@ -19,9 +19,9 @@ struct HistoryTabView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            toolbar
-                .padding()
-            Divider()
+            PageHeader(title: "History", description: "Past and live runs for each profile") {
+                headerActions
+            }
             historyContent
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -68,40 +68,48 @@ struct HistoryTabView: View {
         }
     }
 
-    private var toolbar: some View {
-        HStack {
-            Picker("Profile", selection: $selectedProfileId) {
-                ForEach(profileStore.profiles) { profile in
-                    HStack {
-                        StatusBadge(status: currentStatus(for: profile))
-                        Text(profile.name)
-                    }
-                    .tag(profile.id as UUID?)
-                }
-            }
-            .pickerStyle(.menu)
+    /// Options for the status filter select ("All" plus each finished status).
+    static let statusFilterOptions: [SelectOption<JobStatus?>] = [
+        SelectOption(value: nil, label: "All statuses"),
+        SelectOption(value: .success, label: "Success", dividerBefore: true),
+        SelectOption(value: .failed, label: "Failed"),
+        SelectOption(value: .interrupted, label: "Interrupted"),
+        SelectOption(value: .canceled, label: "Canceled"),
+    ]
 
-            Picker("Status", selection: $statusFilter) {
-                Text("All").tag(nil as JobStatus?)
-                Divider()
-                Text("Success").tag(JobStatus.success as JobStatus?)
-                Text("Failed").tag(JobStatus.failed as JobStatus?)
-                Text("Interrupted").tag(JobStatus.interrupted as JobStatus?)
-                Text("Canceled").tag(JobStatus.canceled as JobStatus?)
-            }
-            .pickerStyle(.menu)
-            .frame(width: 130)
+    /// Profile picker, status filter and Run/Cancel button for the page header.
+    private var headerActions: some View {
+        HStack(spacing: Theme.Spacing.sm) {
+            SelectMenu(
+                selection: $selectedProfileId,
+                options: profileStore.profiles.map { profile in
+                    let badge = StatusBadge(status: currentStatus(for: profile))
+                    return SelectOption(
+                        value: profile.id as UUID?,
+                        label: profile.name,
+                        systemImage: badge.symbolName,
+                        iconColor: badge.color
+                    )
+                },
+                placeholder: "Select profile",
+                accessibilityLabel: "Profile"
+            )
 
-            Spacer()
+            SelectMenu(
+                selection: $statusFilter,
+                options: Self.statusFilterOptions,
+                width: 140,
+                accessibilityLabel: "Status filter"
+            )
 
             if let profileId = selectedProfileId {
                 if jobManager.isRunning(for: profileId) {
                     Button {
                         cancelConfirmation = true
                     } label: {
-                        Label("Cancel", systemImage: "stop.circle.fill")
+                        Label("Cancel", systemImage: "stop.fill")
                     }
-                    .tint(.red)
+                    .buttonStyle(.shadcn(.destructive))
                 } else {
                     Button {
                         guard let profile = profileStore.profile(for: profileId) else { return }
@@ -115,9 +123,9 @@ struct HistoryTabView: View {
                             startError = error.localizedDescription
                         }
                     } label: {
-                        Label("Start", systemImage: "play.circle.fill")
+                        Label("Run", systemImage: "play.fill")
                     }
-                    .tint(.green)
+                    .buttonStyle(.shadcn(.primary, tint: .green))
                 }
             }
         }
@@ -157,19 +165,13 @@ struct HistoryTabView: View {
             && liveEntryId != nil
             && (selectedLogEntryId == nil || selectedLogEntryId == liveEntryId)
 
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 0) {
             if showingLive, let liveEntryId {
-                Label("Live Output", systemImage: "antenna.radiowaves.left.and.right")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 LiveLogView(logEntryId: liveEntryId)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let selectedEntry {
                 if selectedEntry.status == .running,
                    logStore.liveBuffer[selectedEntry.id] != nil {
-                    Label("Live Output", systemImage: "antenna.radiowaves.left.and.right")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                     LiveLogView(logEntryId: selectedEntry.id)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
@@ -181,79 +183,76 @@ struct HistoryTabView: View {
                 emptyLogPanel
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.horizontal, Theme.Spacing.xl)
+        .padding(.vertical, Theme.Spacing.sm)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    /// Runs list with a muted title; rows are tap-selectable with a muted rounded highlight.
     @ViewBuilder
     private func runsPanel(entries: [LogEntry], allEntries: [LogEntry], isLive: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Runs")
-                .font(.caption)
+                .font(.caption.weight(.medium))
                 .foregroundStyle(.secondary)
-                .padding(.horizontal, 12)
-                .padding(.top, 8)
-                .padding(.bottom, 4)
+                .padding(.horizontal, Theme.Spacing.xl)
+                .padding(.top, Theme.Spacing.sm)
+                .padding(.bottom, Theme.Spacing.xs)
 
             if entries.isEmpty && !isLive {
                 emptyHistoryList
             } else {
-                List(entries, selection: $selectedLogEntryId) { entry in
-                    let laterEntries = allEntries.drop(while: { $0.id != entry.id }).dropFirst()
-                    let previousDuration = laterEntries
-                        .first(where: { $0.status == .success })?.durationSeconds
-                    HistoryRunRow(entry: entry, previousDuration: previousDuration)
-                        .tag(entry.id as UUID?)
-                        .contentShape(Rectangle())
+                ScrollView {
+                    LazyVStack(spacing: 2) {
+                        ForEach(entries) { entry in
+                            let laterEntries = allEntries.drop(while: { $0.id != entry.id }).dropFirst()
+                            let previousDuration = laterEntries
+                                .first(where: { $0.status == .success })?.durationSeconds
+                            let isSelected = selectedLogEntryId == entry.id
+                            HistoryRunRow(entry: entry, previousDuration: previousDuration)
+                                .padding(.horizontal, Theme.Spacing.md)
+                                .padding(.vertical, Theme.Spacing.xs)
+                                .background(
+                                    RoundedRectangle(cornerRadius: Theme.Radius.control)
+                                        .fill(isSelected ? Theme.mutedStrong : .clear)
+                                )
+                                .contentShape(Rectangle())
+                                .onTapGesture { selectedLogEntryId = entry.id }
+                                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                        }
+                    }
+                    .padding(.horizontal, Theme.Spacing.lg)
+                    .padding(.bottom, Theme.Spacing.sm)
                 }
-                .listStyle(.inset(alternatesRowBackgrounds: true))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var emptyLogPanel: some View {
-        VStack(spacing: 8) {
-            Spacer()
-            Image(systemName: "doc.text.magnifyingglass")
-                .font(.system(size: 36))
-                .foregroundStyle(.secondary)
-            Text("Select a run to view its log")
-                .foregroundStyle(.secondary)
-            Spacer()
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        EmptyStateView(
+            systemImage: "doc.text.magnifyingglass",
+            title: "Select a run to view its log",
+            compact: true
+        )
+        .bordered(fill: Theme.muted)
     }
 
     private var emptyHistoryList: some View {
-        VStack(spacing: 4) {
-            Spacer()
-            Text("No Run History")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-            Text("This profile hasn't been run yet.")
-                .font(.caption)
-                .foregroundStyle(.tertiary)
-            Spacer()
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        EmptyStateView(
+            systemImage: "clock.arrow.circlepath",
+            title: "No Run History",
+            message: "This profile hasn't been run yet.",
+            compact: true
+        )
     }
 
     private var emptyHistory: some View {
-        VStack(spacing: 12) {
-            Spacer()
-            Image(systemName: "clock.arrow.circlepath")
-                .font(.system(size: 48))
-                .foregroundStyle(.secondary)
-            Text("No Run History")
-                .font(.title2)
-                .foregroundStyle(.secondary)
-            Text("This profile hasn't been run yet.")
-                .foregroundStyle(.tertiary)
-            Spacer()
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        EmptyStateView(
+            systemImage: "clock.arrow.circlepath",
+            title: "No Profiles",
+            message: "Create a profile to see its run history here."
+        )
     }
 
     /// Live log entry for the selected profile, if a job is running.

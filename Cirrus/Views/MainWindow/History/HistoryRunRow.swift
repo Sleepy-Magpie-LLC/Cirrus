@@ -4,26 +4,20 @@ struct HistoryRunRow: View {
     let entry: LogEntry
     var previousDuration: Double?
 
+    /// Pill status, date in medium weight, and muted duration plus delta.
     var body: some View {
-        HStack(spacing: 12) {
-            StatusBadge(status: entry.status)
-                .font(.title3)
-
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: Theme.Spacing.md) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(entry.startedAt.formatted(date: .abbreviated, time: .shortened))
-                    .font(.body)
+                    .font(.body.weight(.medium))
 
-                HStack(spacing: 8) {
-                    Text(entry.status.rawValue.capitalized)
-                        .font(.caption)
-                        .foregroundStyle(statusForeground)
-
+                HStack(spacing: Theme.Spacing.sm) {
                     if entry.status == .running {
                         TimelineView(.periodic(from: .now, by: 1)) { context in
                             let elapsed = context.date.timeIntervalSince(entry.startedAt)
                             Label(Self.formatDuration(elapsed), systemImage: "timer")
                                 .font(.caption)
-                                .foregroundStyle(.yellow)
+                                .foregroundStyle(StatusBadge(status: .running).color)
                         }
                     } else if let duration = entry.durationSeconds {
                         Label(Self.formatDuration(duration), systemImage: "timer")
@@ -38,8 +32,10 @@ struct HistoryRunRow: View {
             }
 
             Spacer()
+
+            StatusBadge(status: entry.status, style: .pill)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 2)
         .contentShape(Rectangle())
     }
 
@@ -60,17 +56,6 @@ struct HistoryRunRow: View {
                              isSlower ? "Slower" : "Faster",
                              Self.formatDuration(prev)))
             }
-        }
-    }
-
-    private var statusForeground: Color {
-        switch entry.status {
-        case .success: .green
-        case .failed: .red
-        case .canceled: .orange
-        case .interrupted: .orange
-        case .running: .yellow
-        case .idle: .gray
         }
     }
 

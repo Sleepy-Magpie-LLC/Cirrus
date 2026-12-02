@@ -1,5 +1,6 @@
 import SwiftUI
 
+/// Schedule editor: frequency preset, time/day pickers and a human-readable summary.
 struct CronBuilderView: View {
     @Binding var schedule: CronSchedule?
 
@@ -36,11 +37,14 @@ struct CronBuilderView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Picker("Frequency", selection: $selectedPreset) {
-                ForEach(CronPreset.allCases) { preset in
-                    Text(preset.rawValue).tag(preset)
-                }
+        VStack(alignment: .leading, spacing: Theme.Spacing.md) {
+            FormField(label: "Frequency") {
+                SelectMenu(
+                    selection: $selectedPreset,
+                    options: CronPreset.allCases.map { SelectOption(value: $0, label: $0.rawValue) },
+                    width: 220,
+                    accessibilityLabel: "Frequency"
+                )
             }
 
             if selectedPreset == .daily || selectedPreset == .weekdays {
@@ -52,9 +56,15 @@ struct CronBuilderView: View {
             }
 
             if selectedPreset == .custom {
-                TextField("Cron expression (e.g., 0 2 * * *)", text: $rawExpression)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.system(.body, design: .monospaced))
+                FormField(
+                    label: "Cron expression",
+                    helper: "Five fields: minute hour day month weekday",
+                    error: (!CronParser.validate(rawExpression) && !rawExpression.isEmpty) ? "Invalid cron expression" : nil
+                ) {
+                    TextField("", text: $rawExpression, prompt: Text("e.g., 0 2 * * *"))
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(.body, design: .monospaced))
+                }
             }
 
             // Summary
@@ -71,10 +81,6 @@ struct CronBuilderView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-            } else if selectedPreset == .custom && !rawExpression.isEmpty {
-                Text("Invalid cron expression")
-                    .font(.caption)
-                    .foregroundStyle(.red)
             }
         }
         .onChange(of: selectedPreset) { updateSchedule() }
@@ -85,39 +91,47 @@ struct CronBuilderView: View {
         .onAppear { loadFromSchedule() }
     }
 
+    /// Hour and minute pickers, each with a label above.
     private var timePicker: some View {
-        HStack {
-            Picker("Hour", selection: $hour) {
-                ForEach(0..<24, id: \.self) { h in
-                    Text(formatHour(h)).tag(h)
-                }
+        HStack(alignment: .top, spacing: Theme.Spacing.md) {
+            FormField(label: "Hour") {
+                SelectMenu(
+                    selection: $hour,
+                    options: (0..<24).map { SelectOption(value: $0, label: formatHour($0)) },
+                    width: 110,
+                    accessibilityLabel: "Hour"
+                )
             }
-            .frame(width: 120)
 
-            Picker("Minute", selection: $minute) {
-                ForEach([0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55], id: \.self) { m in
-                    Text(String(format: ":%02d", m)).tag(m)
-                }
+            FormField(label: "Minute") {
+                SelectMenu(
+                    selection: $minute,
+                    options: stride(from: 0, to: 60, by: 5).map { SelectOption(value: $0, label: String(format: ":%02d", $0)) },
+                    width: 80,
+                    accessibilityLabel: "Minute"
+                )
             }
-            .frame(width: 80)
         }
     }
 
+    /// Weekday toggle buttons (selected days use the primary style).
     private var dayOfWeekPicker: some View {
-        HStack(spacing: 4) {
-            ForEach(0..<7, id: \.self) { day in
-                Toggle(isOn: Binding(
-                    get: { selectedDays.contains(day) },
-                    set: { isOn in
-                        if isOn { selectedDays.insert(day) }
-                        else if selectedDays.count > 1 { selectedDays.remove(day) }
+        FormField(label: "Days") {
+            HStack(spacing: Theme.Spacing.xs) {
+                ForEach(0..<7, id: \.self) { day in
+                    let isOn = selectedDays.contains(day)
+                    Button {
+                        if isOn {
+                            if selectedDays.count > 1 { selectedDays.remove(day) }
+                        } else {
+                            selectedDays.insert(day)
+                        }
+                    } label: {
+                        Text(shortDayName(day))
+                            .frame(minWidth: 22)
                     }
-                )) {
-                    Text(shortDayName(day))
-                        .font(.caption)
+                    .buttonStyle(.shadcn(isOn ? .primary : .outline, size: .sm))
                 }
-                .toggleStyle(.button)
-                .buttonStyle(.bordered)
             }
         }
     }

@@ -1,5 +1,6 @@
 import SwiftUI
 
+/// Segmented rclone action picker with a muted description of the chosen action.
 struct ActionSelectorView: View {
     @Binding var selectedAction: RcloneAction
 
@@ -12,13 +13,14 @@ struct ActionSelectorView: View {
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
             Picker("Action", selection: $selectedAction) {
                 ForEach(RcloneAction.allCases, id: \.self) { action in
                     Text(action.displayDescription).tag(action)
                 }
             }
             .pickerStyle(.segmented)
+            .labelsHidden()
 
             if let description = Self.descriptions[selectedAction] {
                 Text(description)
@@ -27,13 +29,11 @@ struct ActionSelectorView: View {
             }
 
             if selectedAction == .bisync {
-                Label {
-                    Text("If you find jobs are consistently failing, add `--resilient --recover` to the 'Extra Flags' section.")
-                        .font(.caption)
-                } icon: {
-                    Image(systemName: "lightbulb")
-                }
-                .foregroundStyle(.orange)
+                AlertBox(
+                    title: "Tip",
+                    message: "If you find jobs are consistently failing, add `--resilient --recover` to the 'Extra Flags' section.",
+                    systemImage: "lightbulb"
+                )
             }
         }
     }

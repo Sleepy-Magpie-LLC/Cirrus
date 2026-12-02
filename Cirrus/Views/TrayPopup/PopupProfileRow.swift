@@ -1,5 +1,6 @@
 import SwiftUI
 
+/// A rounded, hoverable profile row in the tray popup with trailing ghost icon actions.
 struct PopupProfileRow: View {
     let profile: Profile
     let jobStatus: JobStatus
@@ -9,6 +10,8 @@ struct PopupProfileRow: View {
     var onCancel: () -> Void = {}
     var onHistory: () -> Void = {}
 
+    @State private var hovering = false
+
     var body: some View {
         HStack(spacing: 8) {
             HStack(spacing: 8) {
@@ -16,13 +19,13 @@ struct PopupProfileRow: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(profile.name)
-                        .font(.system(.body, weight: .medium))
+                        .font(.callout.weight(.medium))
                         .lineLimit(1)
 
                     metadataView
                 }
 
-                Spacer()
+                Spacer(minLength: 0)
             }
             .contentShape(Rectangle())
             .onTapGesture {
@@ -31,8 +34,12 @@ struct PopupProfileRow: View {
 
             actionButtons
         }
-        .padding(.vertical, 4)
-        .padding(.horizontal, 8)
+        .padding(8)
+        .background(
+            RoundedRectangle(cornerRadius: Theme.Radius.control)
+                .fill(hovering ? Theme.muted : .clear)
+        )
+        .onHover { hovering = $0 }
     }
 
     @ViewBuilder
@@ -50,37 +57,31 @@ struct PopupProfileRow: View {
         } else {
             Text("Never run")
                 .font(.caption)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
         }
     }
 
     @ViewBuilder
     private var actionButtons: some View {
-        if jobStatus == .running {
-            Button {
-                onCancel()
-            } label: {
-                Image(systemName: "stop.circle")
-                    .foregroundStyle(.red)
-            }
-            .buttonStyle(.borderless)
-        } else {
-            HStack(spacing: 4) {
-                Button {
-                    onStart()
-                } label: {
-                    Image(systemName: "play.circle")
-                        .foregroundStyle(.green)
+        HStack(spacing: 2) {
+            if jobStatus == .running {
+                Button(action: onCancel) {
+                    Image(systemName: "stop.fill")
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(.shadcn(.ghost, size: .icon, tint: .red))
+                .help("Stop sync")
+            } else {
+                Button(action: onStart) {
+                    Image(systemName: "play.fill")
+                }
+                .buttonStyle(.shadcn(.ghost, size: .icon, tint: .green))
+                .help("Run sync")
 
-                Button {
-                    onHistory()
-                } label: {
+                Button(action: onHistory) {
                     Image(systemName: "clock.arrow.circlepath")
-                        .foregroundStyle(.secondary)
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(.shadcn(.ghost, size: .icon))
+                .help("View history")
             }
         }
     }

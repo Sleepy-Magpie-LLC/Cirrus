@@ -143,4 +143,18 @@ struct GUIProfileRowTests {
         row.onSelectHistory()
         #expect(historyCalled)
     }
+
+    @Test func deleteCallbackIsCalled() {
+        let profile = makeProfile()
+        var deleteCalled = false
+        let row = GUIProfileRow(
+            profile: profile,
+            jobStatus: .idle,
+            lastRunDate: nil,
+            jobStartedAt: nil,
+            onDelete: { deleteCalled = true }
+        )
+        row.onDelete()
+        #expect(deleteCalled)
+    }
 }

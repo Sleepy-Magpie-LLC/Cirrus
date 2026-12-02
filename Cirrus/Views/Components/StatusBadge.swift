@@ -1,12 +1,37 @@
 import SwiftUI
 
+/// Shows a job status either as a colored SF Symbol (`.icon`) or as a
+/// shadcn-style pill with a status dot and label (`.pill`).
 struct StatusBadge: View {
+    enum Style {
+        case icon
+        case pill
+    }
+
     let status: JobStatus
+    var style: Style = .icon
 
     var body: some View {
-        Image(systemName: symbolName)
-            .foregroundStyle(color)
-            .accessibilityLabel(accessibilityText)
+        switch style {
+        case .icon:
+            Image(systemName: symbolName)
+                .foregroundStyle(color)
+                .accessibilityLabel(accessibilityText)
+        case .pill:
+            Badge(text: accessibilityText, variant: badgeVariant, showsDot: true)
+                .accessibilityLabel(accessibilityText)
+        }
+    }
+
+    /// Badge variant matching the status color.
+    var badgeVariant: BadgeVariant {
+        switch status {
+        case .idle: .secondary
+        case .running: .info
+        case .success: .success
+        case .failed: .destructive
+        case .canceled, .interrupted: .warning
+        }
     }
 
     var symbolName: String {

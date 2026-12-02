@@ -1,5 +1,6 @@
 import SwiftUI
 
+/// One endpoint (source or destination): location type picker plus path field and remote browsing.
 struct EndpointFormSection: View {
     let title: String
     @Binding var endpoint: Endpoint
@@ -10,16 +11,26 @@ struct EndpointFormSection: View {
     @State private var isLoadingDirs = false
     @State private var loadDirsTask: Task<Void, Never>?
 
+    /// Select options for the endpoint type: Local plus each discovered remote.
+    /// Keeps the current remote listed even before remotes finish loading.
+    static func typeOptions(remotes: [String], current: String) -> [SelectOption<String>] {
+        var names = remotes
+        if !current.isEmpty && !names.contains(current) {
+            names.append(current)
+        }
+        return [SelectOption(value: "", label: "Local", systemImage: "internaldrive")]
+            + names.map { SelectOption(value: $0, label: $0, systemImage: "cloud") }
+    }
+
     var body: some View {
-        GroupBox(title) {
-            VStack(alignment: .leading, spacing: 8) {
-                Picker("Type", selection: $endpoint.remoteName) {
-                    Text("Local").tag("")
-                    ForEach(discoveredRemotes, id: \.self) { remote in
-                        Text(remote).tag(remote)
-                    }
-                }
-                .labelsHidden()
+        FormField(label: title) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+                SelectMenu(
+                    selection: $endpoint.remoteName,
+                    options: Self.typeOptions(remotes: discoveredRemotes, current: endpoint.remoteName),
+                    width: 220,
+                    accessibilityLabel: "\(title) type"
+                )
                 .onChange(of: endpoint.remoteName) {
                     remoteDirectories = []
                     loadRemoteDirectories()
@@ -39,11 +50,12 @@ struct EndpointFormSection: View {
             TextField("", text: $endpoint.path, prompt: Text("Path"))
                 .textFieldStyle(.roundedBorder)
             Button("Browse...") { browseFolder() }
+                .buttonStyle(.shadcn(.outline))
         }
     }
 
     private var remoteSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
             TextField("", text: $endpoint.path, prompt: Text("Remote Path"))
                 .textFieldStyle(.roundedBorder)
 
@@ -69,10 +81,8 @@ struct EndpointFormSection: View {
                                 loadRemoteDirectories()
                             } label: {
                                 Text(dir)
-                                    .font(.caption)
                             }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
+                            .buttonStyle(.shadcn(.outline, size: .sm))
                         }
                     }
                 }

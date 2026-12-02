@@ -1,5 +1,8 @@
 import SwiftUI
 
+/// Profile card shown in the main window's Profiles tab: name, action and
+/// status badges, source/destination, run metadata, and Run/Cancel plus a
+/// overflow menu for edit, history and delete.
 struct GUIProfileRow: View {
     let profile: Profile
     let jobStatus: JobStatus
@@ -9,84 +12,81 @@ struct GUIProfileRow: View {
     var onCancel: () -> Void = {}
     var onEdit: () -> Void = {}
     var onSelectHistory: () -> Void = {}
+    var onDelete: () -> Void = {}
+
+    @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: 12) {
-            StatusBadge(status: jobStatus)
-                .font(.title3)
-
-            VStack(alignment: .leading, spacing: 4) {
-                Button {
-                    onSelectHistory()
-                } label: {
+        HStack(alignment: .center, spacing: Theme.Spacing.lg) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: Theme.Spacing.sm) {
                     Text(profile.name)
-                        .font(.title3.bold())
-                        .foregroundStyle(.link)
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("View sync history")
-
-                HStack(spacing: 4) {
-                    Text(profile.action.displayDescription)
-                        .font(.caption)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(.quaternary)
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
-
-                    Text(profile.source.displayString)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.headline)
                         .lineLimit(1)
-                        .truncationMode(.middle)
+                    Badge(text: profile.action.displayDescription, variant: .outline)
+                    StatusBadge(status: jobStatus, style: .pill)
+                }
 
+                HStack(spacing: 6) {
+                    endpointText(profile.source.displayString)
                     Image(systemName: "arrow.right")
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
-
-                    Text(profile.destination.displayString)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                    endpointText(profile.destination.displayString)
                 }
 
-                HStack(spacing: 12) {
+                HStack(spacing: Theme.Spacing.sm) {
                     statusInfo
+                    Text("·").foregroundStyle(.tertiary)
                     scheduleInfo
                 }
+                .font(.caption)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture { onSelectHistory() }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint("View sync history")
 
-            Spacer()
-
-            actionButton
+            actionButtons
         }
-        .padding(.vertical, 4)
+        .padding(Theme.Spacing.lg)
+        .bordered(fill: hovering ? Theme.muted : Theme.cardBackground)
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: hovering)
     }
 
+    /// Muted monospaced endpoint label that truncates in the middle.
+    private func endpointText(_ text: String) -> some View {
+        Text(text)
+            .font(.caption.monospaced())
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .truncationMode(.middle)
+    }
+
+    /// Elapsed time while running, otherwise time since last successful sync.
     @ViewBuilder
     private var statusInfo: some View {
         if jobStatus == .running, let startedAt = jobStartedAt {
             TimelineView(.periodic(from: startedAt, by: 1)) { _ in
-                Label(elapsedString(from: startedAt), systemImage: "timer")
-                    .font(.caption)
+                Label("Running \(elapsedString(from: startedAt))", systemImage: "timer")
                     .foregroundStyle(.secondary)
             }
         } else if let date = lastRunDate {
             TimelineView(.periodic(from: .now, by: 1)) { context in
-                Label(Self.relativeSinceSync(from: date, now: context.date), systemImage: "clock")
-                    .font(.caption)
+                Label("Synced \(Self.relativeSinceSync(from: date, now: context.date))", systemImage: "clock")
                     .foregroundStyle(.secondary)
                     .help("Last synced: \(date.formatted(date: .abbreviated, time: .shortened))")
             }
         } else {
             Label("Never run", systemImage: "clock")
-                .font(.caption)
                 .foregroundStyle(.tertiary)
                 .help("This profile has never been synced")
         }
     }
 
+    /// Formats time since `date` as a short relative string ("30s ago", "2h ago").
     static func relativeSinceSync(from date: Date, now: Date = Date()) -> String {
         let elapsed = Int(now.timeIntervalSince(date))
         if elapsed < 0 { return "Just now" }
@@ -102,56 +102,59 @@ struct GUIProfileRow: View {
         return date.formatted(date: .abbreviated, time: .shortened)
     }
 
+    /// Next scheduled run, or a muted "No schedule" label.
     @ViewBuilder
     private var scheduleInfo: some View {
         if let schedule = profile.schedule, schedule.enabled {
             if let nextFire = try? CronParser.nextFireDate(for: schedule.expression) {
-                Label("Next: \(nextFire.formatted(date: .abbreviated, time: .shortened))", systemImage: "calendar.badge.clock")
-                    .font(.caption)
+                Label("Next \(nextFire.formatted(date: .abbreviated, time: .shortened))", systemImage: "calendar.badge.clock")
                     .foregroundStyle(.secondary)
+                    .help(CronParser.humanReadable(schedule.expression))
             } else {
                 Label(CronParser.humanReadable(schedule.expression), systemImage: "calendar.badge.clock")
-                    .font(.caption)
                     .foregroundStyle(.secondary)
             }
         } else {
             Label("No schedule", systemImage: "calendar")
-                .font(.caption)
                 .foregroundStyle(.tertiary)
         }
     }
 
-    @ViewBuilder
-    private var actionButton: some View {
-        HStack(spacing: 8) {
+    /// Run or Cancel button plus the overflow menu.
+    private var actionButtons: some View {
+        HStack(spacing: Theme.Spacing.sm) {
             if jobStatus == .running {
-                Button {
-                    onCancel()
-                } label: {
-                    Label("Cancel", systemImage: "stop.circle.fill")
+                Button(action: onCancel) {
+                    Label("Cancel", systemImage: "stop.fill")
                 }
-                .buttonStyle(.bordered)
-                .tint(.red)
+                .buttonStyle(.shadcn(.destructive))
             } else {
-                Button {
-                    onStart()
-                } label: {
-                    Label("Start", systemImage: "play.circle.fill")
+                Button(action: onStart) {
+                    Label("Run", systemImage: "play.fill")
                 }
-                .buttonStyle(.bordered)
-                .tint(.green)
+                .buttonStyle(.shadcn(.primary, tint: .green))
+                .help("Start sync now")
             }
 
-            Button {
-                onEdit()
+            Menu {
+                Button("Edit…", systemImage: "pencil", action: onEdit)
+                Button("View History", systemImage: "clock.arrow.circlepath", action: onSelectHistory)
+                Divider()
+                Button("Delete…", systemImage: "trash", role: .destructive, action: onDelete)
             } label: {
-                Label("Edit", systemImage: "square.and.pencil")
+                Image(systemName: "ellipsis")
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(.bordered)
-            .help("Edit profile")
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .bordered(radius: Theme.Radius.control, fill: Theme.cardBackground)
+            .help("More actions")
         }
     }
 
+    /// Formats elapsed time since `date` as m:ss.
     private func elapsedString(from date: Date) -> String {
         let elapsed = Int(Date().timeIntervalSince(date))
         let minutes = elapsed / 60

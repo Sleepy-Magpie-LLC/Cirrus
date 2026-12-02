@@ -13,28 +13,28 @@ struct ProfileListView: View {
     @State private var startError: String?
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
+            PageHeader(
+                title: "Profiles",
+                description: "Sync jobs that run rclone on demand or on a schedule"
+            ) {
+                Button {
+                    showingNewProfile = true
+                } label: {
+                    Label("New Profile", systemImage: "plus")
+                }
+                .buttonStyle(.shadcn(.primary))
+                .keyboardShortcut("n", modifiers: .command)
+            }
+
             if profileStore.profiles.isEmpty {
                 emptyState
             } else {
                 profileList
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .safeAreaInset(edge: .bottom) {
-            HStack {
-                Spacer()
-                Button {
-                    showingNewProfile = true
-                } label: {
-                    Text("Add +")
-                        .padding(.horizontal, 4)
-                }
-                .controlSize(.large)
-                .buttonStyle(.bordered)
-                .padding()
-            }
-        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Theme.pageBackground)
         .sheet(isPresented: $showingNewProfile) {
             ProfileFormView()
         }
@@ -47,7 +47,11 @@ struct ProfileListView: View {
         )) {
             Button("Delete", role: .destructive) {
                 if let profile = profileToDelete {
-                    try? profileStore.delete(profile)
+                    do {
+                        try profileStore.delete(profile)
+                    } catch {
+                        startError = "Couldn't delete '\(profile.name)': \(error.localizedDescription)"
+                    }
                     profileToDelete = nil
                 }
             }
@@ -89,60 +93,68 @@ struct ProfileListView: View {
         }
     }
 
+    /// Shown when no profiles exist yet.
     private var emptyState: some View {
-        VStack(spacing: 12) {
-            Spacer()
-            Image(systemName: "folder.badge.plus")
-                .font(.system(size: 48))
-                .foregroundStyle(.secondary)
-            Text("No Profiles")
-                .font(.title2)
-                .foregroundStyle(.secondary)
-            Text("Create a profile to start syncing your files.")
-                .foregroundStyle(.tertiary)
-            Button("New Profile") {
-                showingNewProfile = true
-            }
-            Spacer()
+        EmptyStateView(
+            systemImage: "folder.badge.plus",
+            title: "No profiles yet",
+            message: "Create a profile to start syncing your files with rclone.",
+            actionTitle: "New Profile"
+        ) {
+            showingNewProfile = true
         }
     }
 
+    /// Scrollable stack of profile cards.
     private var profileList: some View {
-        List(profileStore.profiles) { profile in
-            let status = jobStatus(for: profile)
-            let lastRun = lastSuccessfulRunDate(for: profile)
-            let startedAt = jobManager.activeJobs[profile.id]?.startedAt
+        ScrollView {
+            LazyVStack(spacing: Theme.Spacing.md) {
+                ForEach(profileStore.profiles) { profile in
+                    profileCard(profile)
+                }
+            }
+            .padding(.horizontal, Theme.Spacing.xl)
+            .padding(.bottom, Theme.Spacing.xl)
+        }
+    }
 
-            GUIProfileRow(
-                profile: profile,
-                jobStatus: status,
-                lastRunDate: lastRun,
-                jobStartedAt: startedAt,
-                onStart: {
-                    do {
-                        try jobManager.startJob(for: profile)
-                    } catch {
-                        startError = error.localizedDescription
-                    }
-                },
-                onCancel: {
-                    profileToCancel = profile
-                },
-                onEdit: {
-                    editingProfile = profile
-                },
-                onSelectHistory: {
-                    onSelectHistory?(profile.id)
+    /// Builds the card for one profile with its callbacks and context menu.
+    private func profileCard(_ profile: Profile) -> some View {
+        GUIProfileRow(
+            profile: profile,
+            jobStatus: jobStatus(for: profile),
+            lastRunDate: lastSuccessfulRunDate(for: profile),
+            jobStartedAt: jobManager.activeJobs[profile.id]?.startedAt,
+            onStart: {
+                do {
+                    try jobManager.startJob(for: profile)
+                } catch {
+                    startError = error.localizedDescription
                 }
-            )
-            .contextMenu {
-                Button("Edit") {
-                    editingProfile = profile
-                }
-                Divider()
-                Button("Delete", role: .destructive) {
-                    profileToDelete = profile
-                }
+            },
+            onCancel: {
+                profileToCancel = profile
+            },
+            onEdit: {
+                editingProfile = profile
+            },
+            onSelectHistory: {
+                onSelectHistory?(profile.id)
+            },
+            onDelete: {
+                profileToDelete = profile
+            }
+        )
+        .contextMenu {
+            Button("Edit…") {
+                editingProfile = profile
+            }
+            Button("View History") {
+                onSelectHistory?(profile.id)
+            }
+            Divider()
+            Button("Delete…", role: .destructive) {
+                profileToDelete = profile
             }
         }
     }
