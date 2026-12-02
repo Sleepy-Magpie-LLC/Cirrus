@@ -20,7 +20,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var refreshTimer: Timer?
     private var statusTimer: Timer?
     private var showingSyncIndicator = false
-    private var didHandleLaunchWindow = false
+    /// True once the main window is meant to be visible (launch setting allows it, or the user opened it).
+    /// Until then, any window SwiftUI creates on its own is closed as soon as it appears.
+    private var mainWindowRequested = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let environment = AppEnvironment.shared
@@ -37,37 +39,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         environment.scheduleManager.start()
 
         // Login-item launches never instantiate the SwiftUI Window scene, so `mainWindowDidAppear`
-        // may never fire. Settle the launch window state here if it hasn't been handled already.
+        // may never fire. Settle the launch window state here. SwiftUI may still create its window
+        // after this runs, so `mainWindowDidAppear` re-checks `mainWindowRequested` too.
         DispatchQueue.main.async { [weak self] in
-            guard let self, !self.didHandleLaunchWindow else { return }
-            self.didHandleLaunchWindow = true
+            guard let self else { return }
             if self.shouldShowWindowOnLaunch {
                 self.openMainWindow()
             } else {
+                NSApp.windows.first { $0.identifier?.rawValue == "main" }?.close()
                 NSApp.setActivationPolicy(.accessory)
             }
         }
     }
 
     private var shouldShowWindowOnLaunch: Bool {
-        appSettings?.settings.showWindowOnLaunch ?? (profileStore?.profiles.isEmpty ?? true)
+        Self.shouldShowWindowOnLaunch(
+            setting: appSettings?.settings.showWindowOnLaunch,
+            hasProfiles: !(profileStore?.profiles.isEmpty ?? true)
+        )
     }
 
-    /// Called when the main window's content appears. On the first call this decides whether the
-    /// window stays open; afterwards it just restores regular activation for a reopened window.
+    /// Launch window rule: an explicit setting wins; with no setting, show the window only when
+    /// there are no profiles yet (first run).
+    nonisolated static func shouldShowWindowOnLaunch(setting: Bool?, hasProfiles: Bool) -> Bool {
+        setting ?? !hasProfiles
+    }
+
+    /// Called when the main window's content appears. If nothing asked for the window (SwiftUI
+    /// auto-created it at launch) and the launch setting says hide, close it and stay menu-bar-only.
     func mainWindowDidAppear() {
         profileStore?.reloadIfLoadFailed()
 
-        if !didHandleLaunchWindow {
-            didHandleLaunchWindow = true
-            if !shouldShowWindowOnLaunch {
-                // Close the window SwiftUI auto-created and drop back to menu-bar-only.
+        if !mainWindowRequested {
+            guard shouldShowWindowOnLaunch else {
                 DispatchQueue.main.async {
                     NSApp.windows.first { $0.identifier?.rawValue == "main" }?.close()
                     NSApp.setActivationPolicy(.accessory)
                 }
                 return
             }
+            mainWindowRequested = true
         }
 
         NSApp.setActivationPolicy(.regular)
@@ -257,6 +268,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - Main Window
 
     func openMainWindow() {
+        mainWindowRequested = true
         closePopup()
         if let window = NSApp.windows.first(where: { $0.identifier?.rawValue == "main" }) {
             window.makeKeyAndOrderFront(nil)
